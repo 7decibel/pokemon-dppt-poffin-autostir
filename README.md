@@ -23,6 +23,7 @@ Keys only work while the emulator window is focused.
   | --- | --- |
   | `'` | Auto on / off |
   | `;` | Preview the stirring circle without clicking (to check the aim) |
+  | `M` | Toggle between horizontal and vertical orientation |
 
 Clicking out of the emulator (or Alt+Tab) stops stirring right away.
 Close the console window to quit.
