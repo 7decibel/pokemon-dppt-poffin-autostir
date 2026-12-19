@@ -32,11 +32,13 @@ $ARROW_HITS    = 3
 $ARROW_WINDOW  = 1.0
 
 $SCREEN_GAP    = 0
+$LAYOUT        = 'vertical'   # 'vertical' or 'horizontal'
 $MELON_MENU_PX = 21
 $EXTRA_TOP_PX  = 0
 
 $VK_PREVIEW = 0xBA  # ;
 $VK_AUTO    = 0xDE  # '
+$VK_LAYOUT  = 0x4D  # M
 
 Add-Type -ReferencedAssemblies System.Drawing @"
 using System;
@@ -312,16 +314,26 @@ function Get-Screens($emu) {
     $h = $r.B - $r.T - $top
     if ($w -le 0 -or $h -le 0) { return $null }
 
+    if ($script:LAYOUT -eq 'horizontal') {
+        # top screen on the left, touch screen on the right for horizontal gamers
+        $totalW = 512 + $SCREEN_GAP
+        $s = [math]::Min($w / $totalW, $h / 192.0)
+        $tx = $origin.X + ($w - $totalW * $s) / 2
+        $ty = $origin.Y + $top + ($h - 192 * $s) / 2
+        return @{ TX = $tx; TY = $ty; BX = $tx + (256 + $SCREEN_GAP) * $s; BY = $ty; S = $s }
+    }
+
+    # top screen above, touch screen below like the superior way lmao
     $totalH = 384 + $SCREEN_GAP
     $s = [math]::Min($w / 256.0, $h / $totalH)
     $tx = $origin.X + ($w - 256 * $s) / 2
     $ty = $origin.Y + $top + ($h - $totalH * $s) / 2
-    return @{ TX = $tx; TY = $ty; BY = $ty + (192 + $SCREEN_GAP) * $s; S = $s }
+    return @{ TX = $tx; TY = $ty; BX = $tx; BY = $ty + (192 + $SCREEN_GAP) * $s; S = $s }
 }
 
 # Returns 1 for clockwise (green), -1 for counterclockwise (blue), 0 for no arrow
 function Read-Arrow($scr) {
-    $c = [W]::ScanArrow($scr.TX, $scr.BY, $scr.S, $POT_X, $POT_Y, $ARROW_RADIUS, $ARROW_STEP, $CENTER_RADIUS, $SECTOR_MIN, $ARROW_INNER)
+    $c = [W]::ScanArrow($scr.BX, $scr.BY, $scr.S, $POT_X, $POT_Y, $ARROW_RADIUS, $ARROW_STEP, $CENTER_RADIUS, $SECTOR_MIN, $ARROW_INNER)
     $dir = 0
     if ($c[3] -gt $CENTER_MAX) { }
     elseif ($c[4] -lt $ARROW_SECTORS) { }
@@ -371,11 +383,13 @@ Write-Host @"
     '   Turn stirrer on / off. It starts stirring when it sees
         the first arrow and follows it. Press ' again to stop.
     ;   preview the stir circle without clicking, just as a sanity check
+    M   toggle screen layout: vertical (top/bottom) or horizontal (bot screen on right)
 
   Click out of the emulator to stop at any time.
   Close this window to quit.
 
 "@
+Write-Host "Screen layout: $LAYOUT (press M to toggle)"
 Write-Host "Looking for DeSmuME or melonDS..."
 
 [Stirrer]::Start()
@@ -393,6 +407,11 @@ try {
         }
 
         $focused = $emu -ne $null -and ([W]::GetForegroundWindow() -eq $emu.Hwnd)
+        if ($focused -and (Hit $VK_LAYOUT)) {
+            $LAYOUT = if ($LAYOUT -eq 'horizontal') { 'vertical' } else { 'horizontal' }
+            if ($direction -ne 0) { $direction = 0; $auto = $false; Write-Host "Stopped stirring." }
+            Write-Host "Layout: $LAYOUT"
+        }
         $scr = $null
         if ($focused) { $scr = Get-Screens $emu }
 
@@ -433,7 +452,7 @@ try {
 
         $previewing = $now -lt $previewUntil
         if ($scr -ne $null -and ($direction -ne 0 -or $previewing)) {
-            [Stirrer]::SetGeometry($scr.TX, $scr.BY, $scr.S, $POT_X, $POT_Y, $POT_RADIUS)
+            [Stirrer]::SetGeometry($scr.BX, $scr.BY, $scr.S, $POT_X, $POT_Y, $POT_RADIUS)
             if ($direction -eq 0) { [Stirrer]::Preview() }
             else { [Stirrer]::Stir($direction, $AUTO_TARGET, $AUTO_GAIN, $AUTO_MAX_RPS) }
         } else {
